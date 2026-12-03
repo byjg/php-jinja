@@ -18,6 +18,13 @@
   comment was printed as it was written. A comment can span lines, and what is inside it is not
   evaluated.
 
+## Bug Fixes
+
+- **`~`, `|` and operators inside a quoted string are text.** `{{ "a ~ b" }}`, `{{ "a | b" | upper }}`,
+  `{{ x == "a ~ b" }}` and `replace(" ~ ", "-")` failed with `Variable "a not defined`: the string
+  was split as if it were part of the expression. A key with a minus sign, `{{ items["a-b"] }}`,
+  no longer fails with an infinite recursion.
+
 ## Breaking Changes
 
 - **A boolean is printed as `true` or `false`.** `{{ 1 == 2 }}`, `{{ flag }}` and `{{ loop.first }}`
