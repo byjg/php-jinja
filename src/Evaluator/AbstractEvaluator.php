@@ -24,41 +24,69 @@ abstract class AbstractEvaluator implements EvaluatorInterface
     }
 
     /**
-     * Replaces each quoted string with a placeholder, so operators inside a string are not matched.
+     * A quoted string. A backslash escapes the next character.
+     */
+    private const QUOTED = '/"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'/s';
+
+    /**
+     * A balanced group in parentheses or brackets, after the quoted strings are masked.
+     */
+    private const GROUP = '/(?<p>\((?:[^()\[\]]++|(?&p)|(?&b))*\))|(?<b>\[(?:[^()\[\]]++|(?&p)|(?&b))*\])/';
+
+    /**
+     * Replaces each quoted string, and each group in parentheses or brackets, with a placeholder.
+     * What is left is the top level of the expression, so an operator inside a string or a group
+     * is not matched.
      *
      * @param string $content The content to mask
-     * @param array<string, string> $quoteMap Receives the placeholders and the strings they replace
+     * @param array<string, string> $quoteMap Receives the placeholders of the quoted strings
+     * @param array<string, string> $groupMap Receives the placeholders of the groups
      * @return string The content with placeholders
      */
-    private function maskQuotes(string $content, array &$quoteMap): string
+    private function mask(string $content, array &$quoteMap, array &$groupMap): string
     {
         $quoteMap = [];
-        return (string)preg_replace_callback('/([\'"])(.*?)\1/', function($matches) use (&$quoteMap) {
+        $groupMap = [];
+        $content = (string)preg_replace_callback(self::QUOTED, function ($matches) use (&$quoteMap) {
             $placeholder = '___QUOTED_' . count($quoteMap) . '___';
             $quoteMap[$placeholder] = $matches[0];
             return $placeholder;
         }, $content);
-    }
-
-    protected function getWorkingContent(string $content): string
-    {
-        $quoteMap = [];
-        return $this->maskQuotes(trim($content), $quoteMap);
+        return (string)preg_replace_callback(self::GROUP, function ($matches) use (&$groupMap) {
+            $placeholder = '___GROUP_' . count($groupMap) . '___';
+            $groupMap[$placeholder] = $matches[0];
+            return $placeholder;
+        }, $content);
     }
 
     /**
-     * Splits the content by a pattern, ignoring matches inside quoted strings
+     * The top level of the expression: quoted strings and groups are replaced with placeholders.
+     */
+    protected function getWorkingContent(string $content): string
+    {
+        $quoteMap = [];
+        $groupMap = [];
+        return $this->mask(trim($content), $quoteMap, $groupMap);
+    }
+
+    /**
+     * Splits the content by a pattern at the top level only: a match inside a quoted string or
+     * inside a group in parentheses or brackets is ignored.
      *
      * @param string $pattern The preg_split pattern
      * @param string $content The content to split
      * @param int $flags The preg_split flags
-     * @return string[] The parts, with the quoted strings restored
+     * @return string[] The parts, with the quoted strings and the groups restored
      */
-    protected function splitOutsideQuotes(string $pattern, string $content, int $flags = 0): array
+    protected function splitTopLevel(string $pattern, string $content, int $flags = 0): array
     {
         $quoteMap = [];
-        $parts = preg_split($pattern, $this->maskQuotes($content, $quoteMap), -1, $flags);
-        return array_map(fn(string $part): string => strtr($part, $quoteMap), $parts === false ? [] : $parts);
+        $groupMap = [];
+        $parts = preg_split($pattern, $this->mask($content, $quoteMap, $groupMap), -1, $flags);
+        return array_map(
+            fn(string $part): string => strtr(strtr($part, $groupMap), $quoteMap),
+            $parts === false ? [] : $parts
+        );
     }
 
     /**

@@ -11,6 +11,19 @@
   string operand is now quoted and escaped. The operands of `in` are no longer evaluated a second
   time, so a value with ` ~ ` or ` | ` in it is compared as it is. A non-numeric string used in
   arithmetic, such as `{{ name + 1 }}`, now raises PHP's `TypeError`.
+- **A value in parentheses is always data** (GHSA-j7mh-cr42-ggwj). The value of `( ... )` was
+  written back into the expression as text and evaluated again, so `{{ (comment) }}` could run PHP
+  code from the context. The value is now the result, and the expression is split only outside
+  parentheses and brackets: `(a + b) * (c - 1)` and nested parentheses work.
+- **The output of a loop is not parsed again** (GHSA-j7mh-cr42-ggwj). The value written by `{{ }}`
+  inside `{% for %}` was parsed again as template code with the rest of the template, so
+  `{% for c in comments %}{{ c.text }}{% endfor %}` could run PHP code or print other variables
+  from the context. Each `{{ }}` output is now kept aside and written only once the whole template
+  is rendered.
+- **A literal is read, not executed.** A string, number or boolean literal was passed to PHP's
+  `eval()`. It is now read as a value: `\'`, `\\` and, in double quotes, `\n`-style escapes keep
+  working. `{{ "$name" }}` prints `$name` instead of a PHP variable, and PHP syntax such as
+  `{{ "a" . "b" }}` is no longer accepted.
 
 ## New Features
 

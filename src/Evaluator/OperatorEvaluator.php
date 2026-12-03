@@ -30,7 +30,7 @@ class OperatorEvaluator extends AbstractEvaluator
     public function evaluate(string $content, array $variables, ?UndefinedInterface $undefined = null): mixed
     {
         // Split by operators, but not inside quoted strings
-        $array = $this->splitOutsideQuotes(self::OPERATORS, $content, PREG_SPLIT_DELIM_CAPTURE);
+        $array = $this->splitTopLevel(self::OPERATORS, $content, PREG_SPLIT_DELIM_CAPTURE);
         
         // Evaluate each part of the expression.
         // Keep the evaluated values: they are data and must never be parsed again as an expression.

@@ -41,6 +41,16 @@ class Template
     protected ?EvaluatorChain $evaluatorChain = null;
 
     /**
+     * @var array<string, string> The output of each {{ }} rendered so far, by placeholder
+     */
+    private array $outputs = [];
+
+    /**
+     * @var string A random value, new on each render, that makes the placeholders unpredictable
+     */
+    private string $outputNonce = '';
+
+    /**
      * Creates a new template instance
      *
      * @param string $template The template content
@@ -97,12 +107,22 @@ class Template
     public function render(array $variables = []): string|array|null
     {
         $variables = $this->variables + $variables;
-        return $this->parseVariables(
-            $this->parseIf(
-                $this->parseFor($variables),
-                $variables),
-            $variables
-        );
+
+        // The for, if and {{ }} passes each read the template as text. An output is written as a
+        // placeholder until the end, so a value from the context is never parsed as template code.
+        $this->outputs = [];
+        $this->outputNonce = bin2hex(random_bytes(8));
+        try {
+            $result = $this->parseVariables(
+                $this->parseIf(
+                    $this->parseFor($variables),
+                    $variables),
+                $variables
+            );
+            return is_string($result) ? strtr($result, $this->outputs) : $result;
+        } finally {
+            $this->outputs = [];
+        }
     }
 
     /**
@@ -582,7 +602,9 @@ class Template
         $regex = '/\{\{(.*)\}\}/U';
         return preg_replace_callback($regex, function ($matches) use ($variables) {
             // if contains any math operation, evaluate it
-            return $this->toOutput($this->evaluateVariable($matches[1], $variables));
+            $placeholder = "\x1A" . $this->outputNonce . '-' . count($this->outputs) . "\x1A";
+            $this->outputs[$placeholder] = $this->toOutput($this->evaluateVariable($matches[1], $variables));
+            return $placeholder;
         }, $partialTemplate);
     }
 

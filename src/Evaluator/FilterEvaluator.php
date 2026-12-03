@@ -38,7 +38,7 @@ class FilterEvaluator extends AbstractEvaluator
     #[Override]
     public function evaluate(string $content, array $variables, ?UndefinedInterface $undefined = null): mixed
     {
-        return $this->applyFilter($this->splitOutsideQuotes('/ \| /', $content), $variables, $undefined);
+        return $this->applyFilter($this->splitTopLevel('/ \| /', $content), $variables, $undefined);
     }
 
     /**

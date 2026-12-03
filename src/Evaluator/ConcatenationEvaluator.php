@@ -27,7 +27,7 @@ class ConcatenationEvaluator extends AbstractEvaluator
     #[Override]
     public function evaluate(string $content, array $variables, ?UndefinedInterface $undefined = null): mixed
     {
-        $array = $this->splitOutsideQuotes('/\s*~\s*/', $content);
+        $array = $this->splitTopLevel('/\s*~\s*/', $content);
         
         $result = [];
         foreach ($array as $part) {
