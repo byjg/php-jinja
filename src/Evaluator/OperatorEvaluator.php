@@ -45,12 +45,15 @@ class OperatorEvaluator extends AbstractEvaluator
             }
         }
         
-        // Evaluate each part of the expression
+        // Evaluate each part of the expression.
+        // Keep the evaluated values: they are data and must never be parsed again as an expression.
+        $values = [];
         for ($i = 0; $i < count($array); $i = $i + 2) {
             $array[$i] = trim($array[$i]);
             $array[$i] = $this->evaluateValue($array[$i], $variables, $undefined);
+            $values[$i] = $array[$i];
             
-            if (is_string($array[$i]) && !str_starts_with($array[$i], "'")) {
+            if (is_string($array[$i])) {
                 $array[$i] = "'" . $this->addSlashes($array[$i]) . "'";
             } else if (is_bool($array[$i])) {
                 $array[$i] = $array[$i] ? "true" : "false";
@@ -79,18 +82,14 @@ class OperatorEvaluator extends AbstractEvaluator
         if ($inIndex !== false) {
             $inIndex = intval($inIndex);
             // Check if a value exists in the array
-            if (is_array($array[$inIndex+1])) {
-                $valueToCompare = $this->evaluateValue($array[$inIndex-1], $variables, $undefined);
-                $array[$inIndex] = in_array($valueToCompare, (array)$array[$inIndex+1]) ? "true" : "false";
+            if (is_array($values[$inIndex+1])) {
+                $array[$inIndex] = in_array($values[$inIndex-1], $values[$inIndex+1]) ? "true" : "false";
                 $array[$inIndex+1] = "";
                 $array[$inIndex-1] = "";
             }
             // Check if substring exists in string
-            elseif (is_string($array[$inIndex+1])) {
-                $array[$inIndex] = str_contains(
-                    $this->evaluateValue($array[$inIndex+1], $variables, $undefined), 
-                    $this->evaluateValue($array[$inIndex-1], $variables, $undefined)
-                ) ? "true" : "false";
+            elseif (is_string($values[$inIndex+1])) {
+                $array[$inIndex] = str_contains($values[$inIndex+1], (string)$values[$inIndex-1]) ? "true" : "false";
                 $array[$inIndex+1] = "";
                 $array[$inIndex-1] = "";
             }

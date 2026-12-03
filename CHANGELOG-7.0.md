@@ -3,6 +3,15 @@
 > **Status: in development.** This document tracks changes landing on the `7.0` branch.
 > Nothing here is released yet, and the contents may still change.
 
+## Security
+
+- **A variable used with an operator is always data** (GHSA-j7mh-cr42-ggwj). A context string that
+  started with a single quote was placed unescaped into the PHP expression built for an operator
+  (`==`, `+`, `and`, `in`, ...), so a value from a user could run PHP code while rendering. Every
+  string operand is now quoted and escaped. The operands of `in` are no longer evaluated a second
+  time, so a value with ` ~ ` or ` | ` in it is compared as it is. A non-numeric string used in
+  arithmetic, such as `{{ name + 1 }}`, now raises PHP's `TypeError`.
+
 ## New Features
 
 - **Comments.** `{# ... #}` is removed from the output. It was documented but not implemented: the
