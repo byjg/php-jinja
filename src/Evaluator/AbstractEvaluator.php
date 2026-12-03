@@ -23,15 +23,42 @@ abstract class AbstractEvaluator implements EvaluatorInterface
         $this->evaluatorChain = $evaluatorChain;
     }
 
-    protected function getWorkingContent(string $content): string|null
+    /**
+     * Replaces each quoted string with a placeholder, so operators inside a string are not matched.
+     *
+     * @param string $content The content to mask
+     * @param array<string, string> $quoteMap Receives the placeholders and the strings they replace
+     * @return string The content with placeholders
+     */
+    private function maskQuotes(string $content, array &$quoteMap): string
     {
-        $workingContent = trim($content);
         $quoteMap = [];
-        return preg_replace_callback('/([\'"])(.*?)\1/', function($matches) use (&$quoteMap) {
+        return (string)preg_replace_callback('/([\'"])(.*?)\1/', function($matches) use (&$quoteMap) {
             $placeholder = '___QUOTED_' . count($quoteMap) . '___';
             $quoteMap[$placeholder] = $matches[0];
             return $placeholder;
-        }, $workingContent);
+        }, $content);
+    }
+
+    protected function getWorkingContent(string $content): string
+    {
+        $quoteMap = [];
+        return $this->maskQuotes(trim($content), $quoteMap);
+    }
+
+    /**
+     * Splits the content by a pattern, ignoring matches inside quoted strings
+     *
+     * @param string $pattern The preg_split pattern
+     * @param string $content The content to split
+     * @param int $flags The preg_split flags
+     * @return string[] The parts, with the quoted strings restored
+     */
+    protected function splitOutsideQuotes(string $pattern, string $content, int $flags = 0): array
+    {
+        $quoteMap = [];
+        $parts = preg_split($pattern, $this->maskQuotes($content, $quoteMap), -1, $flags);
+        return array_map(fn(string $part): string => strtr($part, $quoteMap), $parts === false ? [] : $parts);
     }
 
     /**

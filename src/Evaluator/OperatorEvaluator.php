@@ -11,13 +11,15 @@ use Override;
  */
 class OperatorEvaluator extends AbstractEvaluator
 {
+    private const OPERATORS = '/( in |<=|>=|==|!=|<>|\*\*|&&|\|\|| and | or |[\+\-\/\*\%\<\>])/';
+
     /**
      * {@inheritdoc}
      */
     #[Override]
     public function canEvaluate(string $content): bool
     {
-        return preg_match('/( in |<=|>=|==|!=|<>|\*\*|&&|\|\|| and | or |[\+\-\/\*\%\<\>])/', $content) === 1;
+        return preg_match(self::OPERATORS, $this->getWorkingContent($content)) === 1;
     }
     
     /**
@@ -27,23 +29,8 @@ class OperatorEvaluator extends AbstractEvaluator
     #[Override]
     public function evaluate(string $content, array $variables, ?UndefinedInterface $undefined = null): mixed
     {
-        // Replace content inside quotes with placeholders to avoid false matches
-        $quoteMap = [];
-        $workingContent = preg_replace_callback('/([\'"])(.*?)\1/', function($matches) use (&$quoteMap) {
-            $placeholder = '___QUOTED_' . count($quoteMap) . '___';
-            $quoteMap[$placeholder] = $matches[0];
-            return $placeholder;
-        }, $content);
-        
-        // Split by operators
-        $array = preg_split('/( in |<=|>=|==|!=|<>|\*\*|&&|\|\|| and | or |[\+\-\/\*\%\<\>])/', $workingContent, -1, PREG_SPLIT_DELIM_CAPTURE);
-        
-        // Restore quoted text in the result
-        foreach ($array as &$part) {
-            foreach ($quoteMap as $placeholder => $original) {
-                $part = str_replace($placeholder, $original, $part);
-            }
-        }
+        // Split by operators, but not inside quoted strings
+        $array = $this->splitOutsideQuotes(self::OPERATORS, $content, PREG_SPLIT_DELIM_CAPTURE);
         
         // Evaluate each part of the expression
         for ($i = 0; $i < count($array); $i = $i + 2) {

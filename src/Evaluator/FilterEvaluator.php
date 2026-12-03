@@ -28,7 +28,7 @@ class FilterEvaluator extends AbstractEvaluator
     #[Override]
     public function canEvaluate(string $content): bool
     {
-        return str_contains($content, ' | ');
+        return str_contains($this->getWorkingContent($content), ' | ');
     }
 
     /**
@@ -38,7 +38,7 @@ class FilterEvaluator extends AbstractEvaluator
     #[Override]
     public function evaluate(string $content, array $variables, ?UndefinedInterface $undefined = null): mixed
     {
-        return $this->applyFilter(explode(" | ", $content), $variables, $undefined);
+        return $this->applyFilter($this->splitOutsideQuotes('/ \| /', $content), $variables, $undefined);
     }
 
     /**
