@@ -23,15 +23,70 @@ abstract class AbstractEvaluator implements EvaluatorInterface
         $this->evaluatorChain = $evaluatorChain;
     }
 
-    protected function getWorkingContent(string $content): string|null
+    /**
+     * A quoted string. A backslash escapes the next character.
+     */
+    private const QUOTED = '/"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'/s';
+
+    /**
+     * A balanced group in parentheses or brackets, after the quoted strings are masked.
+     */
+    private const GROUP = '/(?<p>\((?:[^()\[\]]++|(?&p)|(?&b))*\))|(?<b>\[(?:[^()\[\]]++|(?&p)|(?&b))*\])/';
+
+    /**
+     * Replaces each quoted string, and each group in parentheses or brackets, with a placeholder.
+     * What is left is the top level of the expression, so an operator inside a string or a group
+     * is not matched.
+     *
+     * @param string $content The content to mask
+     * @param array<string, string> $quoteMap Receives the placeholders of the quoted strings
+     * @param array<string, string> $groupMap Receives the placeholders of the groups
+     * @return string The content with placeholders
+     */
+    private function mask(string $content, array &$quoteMap, array &$groupMap): string
     {
-        $workingContent = trim($content);
         $quoteMap = [];
-        return preg_replace_callback('/([\'"])(.*?)\1/', function($matches) use (&$quoteMap) {
+        $groupMap = [];
+        $content = (string)preg_replace_callback(self::QUOTED, function ($matches) use (&$quoteMap) {
             $placeholder = '___QUOTED_' . count($quoteMap) . '___';
             $quoteMap[$placeholder] = $matches[0];
             return $placeholder;
-        }, $workingContent);
+        }, $content);
+        return (string)preg_replace_callback(self::GROUP, function ($matches) use (&$groupMap) {
+            $placeholder = '___GROUP_' . count($groupMap) . '___';
+            $groupMap[$placeholder] = $matches[0];
+            return $placeholder;
+        }, $content);
+    }
+
+    /**
+     * The top level of the expression: quoted strings and groups are replaced with placeholders.
+     */
+    protected function getWorkingContent(string $content): string
+    {
+        $quoteMap = [];
+        $groupMap = [];
+        return $this->mask(trim($content), $quoteMap, $groupMap);
+    }
+
+    /**
+     * Splits the content by a pattern at the top level only: a match inside a quoted string or
+     * inside a group in parentheses or brackets is ignored.
+     *
+     * @param string $pattern The preg_split pattern
+     * @param string $content The content to split
+     * @param int $flags The preg_split flags
+     * @return string[] The parts, with the quoted strings and the groups restored
+     */
+    protected function splitTopLevel(string $pattern, string $content, int $flags = 0): array
+    {
+        $quoteMap = [];
+        $groupMap = [];
+        $parts = preg_split($pattern, $this->mask($content, $quoteMap, $groupMap), -1, $flags);
+        return array_map(
+            fn(string $part): string => strtr(strtr($part, $groupMap), $quoteMap),
+            $parts === false ? [] : $parts
+        );
     }
 
     /**
@@ -49,36 +104,16 @@ abstract class AbstractEvaluator implements EvaluatorInterface
     }
 
     /**
-     * Evaluates the final PHP expression
+     * Runs an operation on values. The code holds only the operators and references to the
+     * values ($operands[0] + $operands[1]): a value is never written into the code, so it can
+     * never run as PHP.
      *
-     * @param mixed $valueToEvaluate The value to evaluate
-     * @return mixed The evaluated result
+     * @param string $code The operation, built from operators and $operands[n] references only
+     * @param array $operands The values the code refers to
+     * @return mixed The result of the operation
      */
-    protected function evalPhpExpression(mixed $valueToEvaluate): mixed
+    protected function evalOperation(string $code, array $operands): mixed
     {
-        // Return boolean values directly
-        if (is_bool($valueToEvaluate)) {
-            return $valueToEvaluate;
-        }
-
-        // Arrays should be returned as is
-        if (is_array($valueToEvaluate)) {
-            return $valueToEvaluate;
-        }
-
-        // Use PHP's eval function to evaluate the final expression
-        return eval("return $valueToEvaluate;");
-    }
-
-    /**
-     * Adds slashes to a string
-     *
-     * @param string $value The value to escape
-     *
-     * @return null|string The escaped value
-     */
-    protected function addSlashes(string $value): string|null
-    {
-        return preg_replace('/([\'\\\\])/', '\\\\$1', $value);
+        return (static fn(array $operands): mixed => eval("return $code;"))($operands);
     }
 } 
