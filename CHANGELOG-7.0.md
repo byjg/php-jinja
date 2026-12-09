@@ -1,11 +1,8 @@
 # Changelog - Version 7.0
 
-> **Status: in development.** This document tracks changes landing on the `7.0` branch.
-> Nothing here is released yet, and the contents may still change.
-
 ## Security
 
-- **A variable used with an operator is always data** (GHSA-j7mh-cr42-ggwj). A context string that
+- **A variable used with an operator is always data** (GHSA-j7mh-cr42-ggwj, also fixed in 6.0.1). A context string that
   started with a single quote was placed unescaped into the PHP expression built for an operator
   (`==`, `+`, `and`, `in`, ...), so a value from a user could run PHP code while rendering. An
   array operand was written into it as JSON, whose double-quoted strings PHP expands (`{${...}}`).
