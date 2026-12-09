@@ -17,7 +17,7 @@ class ConcatenationEvaluator extends AbstractEvaluator
     #[Override]
     public function canEvaluate(string $content): bool
     {
-        return preg_match('/\s*~\s*/', $content) === 1;
+        return str_contains($this->getWorkingContent($content), '~');
     }
     
     /**
@@ -27,7 +27,7 @@ class ConcatenationEvaluator extends AbstractEvaluator
     #[Override]
     public function evaluate(string $content, array $variables, ?UndefinedInterface $undefined = null): mixed
     {
-        $array = preg_split('/\s*~\s*/', $content);
+        $array = $this->splitTopLevel('/\s*~\s*/', $content);
         
         $result = [];
         foreach ($array as $part) {
