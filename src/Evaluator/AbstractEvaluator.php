@@ -104,36 +104,16 @@ abstract class AbstractEvaluator implements EvaluatorInterface
     }
 
     /**
-     * Evaluates the final PHP expression
+     * Runs an operation on values. The code holds only the operators and references to the
+     * values ($operands[0] + $operands[1]): a value is never written into the code, so it can
+     * never run as PHP.
      *
-     * @param mixed $valueToEvaluate The value to evaluate
-     * @return mixed The evaluated result
+     * @param string $code The operation, built from operators and $operands[n] references only
+     * @param array $operands The values the code refers to
+     * @return mixed The result of the operation
      */
-    protected function evalPhpExpression(mixed $valueToEvaluate): mixed
+    protected function evalOperation(string $code, array $operands): mixed
     {
-        // Return boolean values directly
-        if (is_bool($valueToEvaluate)) {
-            return $valueToEvaluate;
-        }
-
-        // Arrays should be returned as is
-        if (is_array($valueToEvaluate)) {
-            return $valueToEvaluate;
-        }
-
-        // Use PHP's eval function to evaluate the final expression
-        return eval("return $valueToEvaluate;");
-    }
-
-    /**
-     * Adds slashes to a string
-     *
-     * @param string $value The value to escape
-     *
-     * @return null|string The escaped value
-     */
-    protected function addSlashes(string $value): string|null
-    {
-        return preg_replace('/([\'\\\\])/', '\\\\$1', $value);
+        return (static fn(array $operands): mixed => eval("return $code;"))($operands);
     }
 } 
