@@ -1,16 +1,17 @@
 # Changelog - Version 7.0
 
-> **Status: in development.** This document tracks changes landing on the `7.0` branch.
-> Nothing here is released yet, and the contents may still change.
-
 ## Security
 
-- **A variable used with an operator is always data** (GHSA-j7mh-cr42-ggwj). A context string that
+- **A variable used with an operator is always data** (GHSA-j7mh-cr42-ggwj, also fixed in 6.0.1). A context string that
   started with a single quote was placed unescaped into the PHP expression built for an operator
-  (`==`, `+`, `and`, `in`, ...), so a value from a user could run PHP code while rendering. Every
-  string operand is now quoted and escaped. The operands of `in` are no longer evaluated a second
-  time, so a value with ` ~ ` or ` | ` in it is compared as it is. A non-numeric string used in
-  arithmetic, such as `{{ name + 1 }}`, now raises PHP's `TypeError`.
+  (`==`, `+`, `and`, `in`, ...), so a value from a user could run PHP code while rendering. An
+  array operand was written into it as JSON, whose double-quoted strings PHP expands (`{${...}}`).
+  No operand is written into the PHP code any more: the code holds only the operators and refers to
+  the values (`$operands[0] == $operands[1]`), so a string, an array or any other value from the
+  context is always data. The operands of `in` are no longer evaluated a second time, so a value
+  with ` ~ ` or ` | ` in it is compared as it is, and `in` with a right side that is not an array or
+  a string raises `TemplateParseException`. A non-numeric string used in arithmetic, such as
+  `{{ name + 1 }}`, now raises PHP's `TypeError`.
 - **A value in parentheses is always data** (GHSA-j7mh-cr42-ggwj). The value of `( ... )` was
   written back into the expression as text and evaluated again, so `{{ (comment) }}` could run PHP
   code from the context. The value is now the result, and the expression is split only outside

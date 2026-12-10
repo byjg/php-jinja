@@ -59,7 +59,6 @@ class VariableEvaluator extends AbstractEvaluator
             return $var;
         }
         
-        $valueToEvaluate = "'" . $this->addSlashes($var) . "'";
-        return $this->evalPhpExpression($valueToEvaluate);
+        return (string)$var;
     }
 } 

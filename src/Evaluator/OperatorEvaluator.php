@@ -29,70 +29,47 @@ class OperatorEvaluator extends AbstractEvaluator
     #[Override]
     public function evaluate(string $content, array $variables, ?UndefinedInterface $undefined = null): mixed
     {
-        // Split by operators, but not inside quoted strings
-        $array = $this->splitTopLevel(self::OPERATORS, $content, PREG_SPLIT_DELIM_CAPTURE);
-        
-        // Evaluate each part of the expression.
-        // Keep the evaluated values: they are data and must never be parsed again as an expression.
-        $values = [];
-        for ($i = 0; $i < count($array); $i = $i + 2) {
-            $array[$i] = trim($array[$i]);
-            $array[$i] = $this->evaluateValue($array[$i], $variables, $undefined);
-            $values[$i] = $array[$i];
-            
-            if (is_string($array[$i])) {
-                $array[$i] = "'" . $this->addSlashes($array[$i]) . "'";
-            } else if (is_bool($array[$i])) {
-                $array[$i] = $array[$i] ? "true" : "false";
+        // Split by operators, but not inside quoted strings or groups
+        $parts = $this->splitTopLevel(self::OPERATORS, $content, PREG_SPLIT_DELIM_CAPTURE);
+
+        // The operands are data: they are kept as values and the PHP code only refers to them
+        // ($operands[0] == $operands[1]). No operand is ever written into the code.
+        $operands = [$this->evaluateValue(trim($parts[0]), $variables, $undefined)];
+        $operators = [];
+        for ($i = 1; $i < count($parts); $i = $i + 2) {
+            $operator = trim($parts[$i]);
+            $next = $this->evaluateValue(trim($parts[$i + 1]), $variables, $undefined);
+            $last = count($operands) - 1;
+
+            // Two arrays joined with + are merged
+            if ($operator === "+" && is_array($operands[$last]) && is_array($next)) {
+                $operands[$last] = array_merge($operands[$last], $next);
+                continue;
             }
-            
-            // Special handling for array merging with + operator
-            if ($i > 0 && is_array($array[$i-2]) && is_array($array[$i]) && trim($array[$i-1]) == "+") {
-                $array[$i-2] = json_encode(array_merge($array[$i-2], $array[$i]));
-                $array[$i-1] = "";
-                $array[$i] = "";
+
+            // 'in' checks a value in an array or a substring in a string
+            if ($operator === "in") {
+                $operands[$last] = match (true) {
+                    is_array($next) => in_array($operands[$last], $next),
+                    is_string($next) => str_contains($next, (string)$operands[$last]),
+                    default => throw new TemplateParseException("The right side of 'in' must be an array or a string"),
+                };
+                continue;
             }
-        }
-        
-        // Convert 'and' to '&&' and 'or' to '||' for PHP evaluation
-        for ($i = 1; $i < count($array); $i = $i + 2) {
-            $operator = trim($array[$i]);
-            if ($operator === "and") {
-                $array[$i] = "&&";
-            } else if ($operator === "or") {
-                $array[$i] = "||";
-            }
-        }
-        
-        // Special handling for 'in' operator
-        $inIndex = array_search(" in ", $array);
-        if ($inIndex !== false) {
-            $inIndex = intval($inIndex);
-            // Check if a value exists in the array
-            if (is_array($values[$inIndex+1])) {
-                $array[$inIndex] = in_array($values[$inIndex-1], $values[$inIndex+1]) ? "true" : "false";
-                $array[$inIndex+1] = "";
-                $array[$inIndex-1] = "";
-            }
-            // Check if substring exists in string
-            elseif (is_string($values[$inIndex+1])) {
-                $array[$inIndex] = str_contains($values[$inIndex+1], (string)$values[$inIndex-1]) ? "true" : "false";
-                $array[$inIndex+1] = "";
-                $array[$inIndex-1] = "";
-            }
-        }
-        
-        // Ensure all values in the array are strings before imploding
-        foreach ($array as &$value) {
-            if (is_array($value)) {
-                $value = json_encode($value);
-            } elseif (!is_scalar($value) && !is_null($value)) {
-                $value = '';
-            }
+
+            $operators[] = match ($operator) {
+                "and" => "&&",
+                "or" => "||",
+                default => $operator,
+            };
+            $operands[] = $next;
         }
 
-        /** @psalm-suppress InvalidArgument */
-        $valueToEvaluate = implode(" ", $array);
-        return $this->evalPhpExpression($valueToEvaluate);
+        $code = '$operands[0]';
+        foreach ($operators as $index => $operator) {
+            $code .= " $operator \$operands[" . ($index + 1) . "]";
+        }
+
+        return $this->evalOperation($code, $operands);
     }
 } 
